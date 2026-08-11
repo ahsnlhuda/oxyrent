@@ -1,0 +1,402 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique // SUPER_ADMIN, OWNER, ADMIN, KURIR
+  description String?
+  users       User[]
+
+  @@map("roles")
+}
+
+model Branch {
+  id                 String              @id @default(uuid())
+  name               String
+  address            String
+  phone              String
+  city               String
+  users              User[]
+  customers          Customer[]
+  cylinders          Cylinder[]
+  priceLists         PriceList[]
+  rentals            Rental[]
+  refillTransactions RefillTransaction[]
+  payments           Payment[]
+  cylinderPurchases  CylinderPurchase[]
+  cylinderSales      CylinderSale[]
+  accessories        Accessory[]
+
+  @@map("branches")
+
+
+}
+
+model User {
+  id                 String              @id @default(uuid())
+  roleId             String              @map("role_id")
+  branchId           String              @map("branch_id")
+  name               String
+  email              String              @unique
+  phone              String
+  passwordHash       String              @map("password_hash")
+  isActive           Boolean             @default(true) @map("is_active")
+  createdAt          DateTime            @default(now()) @map("created_at")
+
+  role               Role                @relation(fields: [roleId], references: [id])
+  branch             Branch              @relation(fields: [branchId], references: [id])
+  rentals            Rental[]
+  returnTransactions ReturnTransaction[]
+  refillTransactions RefillTransaction[]
+  deliveryOrders     DeliveryOrder[]     @relation("CourierDeliveries")
+  auditLogs          AuditLog[]
+  cylinderSales      CylinderSale[]
+
+  @@map("users")
+}
+
+model Customer {
+  id                 String              @id @default(uuid())
+  branchId           String              @map("branch_id")
+  name               String
+  nik                String?
+  phone              String
+  address            String
+  district           String
+  city               String
+  notes              String?
+  isActive           Boolean             @default(true) @map("is_active")
+  createdAt          DateTime            @default(now()) @map("created_at")
+
+  branch             Branch              @relation(fields: [branchId], references: [id])
+  rentals            Rental[]
+  refillTransactions RefillTransaction[]
+  cylinderSales      CylinderSale[]
+
+  @@index([phone])
+  @@map("customers")
+}
+
+model Cylinder {
+  id                 String              @id @default(uuid())
+  branchId           String              @map("branch_id")
+  serialNumber       String              @unique @map("serial_number")
+  qrCode             String              @unique @map("qr_code")
+  size               String              // 1m3, 1.5m3, 2m3, 6m3
+  type               String              // medis, industri
+  status             String              @default("FULL") // FULL, EMPTY, RENTED, SERVICE, LOST, SOLD
+  hydrotestDate      DateTime?           @map("hydrotest_date")
+  serviceDate        DateTime?           @map("service_date")
+  condition          String              @default("Bagus")
+  purchaseDate       DateTime?           @map("purchase_date")
+  purchasePrice      Float?              @map("purchase_price")
+  notes              String?
+
+  branch             Branch              @relation(fields: [branchId], references: [id])
+  rentalItems        RentalItem[]
+  returnItems        ReturnItem[]
+  refillTransactions RefillTransaction[]
+  saleItems          CylinderSaleItem[]
+
+
+  @@index([serialNumber])
+  @@index([qrCode])
+  @@map("cylinders")
+}
+
+model PriceList {
+  id           String   @id @default(uuid())
+  branchId     String   @map("branch_id")
+  cylinderSize String   @map("cylinder_size") // 1m3, 1.5m3, 2m3, 6m3
+  rentalDaily  Float    @map("rental_daily")
+  rentalWeekly Float    @map("rental_weekly")
+  rentalMonthly Float   @map("rental_monthly")
+  refillPrice  Float    @map("refill_price")
+  depositAmount Float   @map("deposit_amount")
+  deliveryFee  Float    @default(0) @map("delivery_fee")
+  pickupFee    Float    @default(0) @map("pickup_fee")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  branch       Branch   @relation(fields: [branchId], references: [id])
+
+  @@map("price_lists")
+}
+
+model Rental {
+  id                String              @id @default(uuid())
+  branchId          String              @map("branch_id")
+  customerId        String              @map("customer_id")
+  userId            String              @map("user_id")
+  invoiceNumber     String              @unique @map("invoice_number")
+  startDate         DateTime            @map("start_date")
+  dueDate           DateTime            @map("due_date")
+  rentalType        String              @default("DAILY") @map("rental_type") // DAILY, WEEKLY, MONTHLY
+  fulfillmentMethod String              @default("DIKIRIM") @map("fulfillment_method") // DIKIRIM, DIAMBIL_SENDIRI
+  subtotal          Float
+
+  deliveryFee       Float               @default(0) @map("delivery_fee")
+  discount          Float               @default(0)
+  depositAmount     Float               @default(0) @map("deposit_amount")
+  totalAmount       Float               @map("total_amount")
+  paidAmount        Float               @default(0) @map("paid_amount")
+  paymentStatus     String              @default("UNPAID") @map("payment_status") // UNPAID, PARTIAL, PAID
+  status            String              @default("ACTIVE") // ACTIVE, RETURNED, OVERDUE, CANCELLED
+  notes             String?
+  createdAt         DateTime            @default(now()) @map("created_at")
+
+  branch            Branch              @relation(fields: [branchId], references: [id])
+  customer          Customer            @relation(fields: [customerId], references: [id])
+  user              User                @relation(fields: [userId], references: [id])
+  rentalItems       RentalItem[]
+  returnTransaction ReturnTransaction?
+  deliveryOrders    DeliveryOrder[]
+  payments          Payment[]
+  rentalAccessories RentalAccessory[]
+
+  @@index([invoiceNumber])
+
+  @@index([dueDate])
+  @@index([status])
+  @@map("rentals")
+}
+
+model RentalItem {
+  id          String   @id @default(uuid())
+  rentalId    String   @map("rental_id")
+  cylinderId  String   @map("cylinder_id")
+  rentalPrice Float    @map("rental_price")
+  qty         Int      @default(1)
+
+  rental      Rental   @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  cylinder    Cylinder @relation(fields: [cylinderId], references: [id])
+
+  @@map("rental_items")
+}
+
+model ReturnTransaction {
+  id            String       @id @default(uuid())
+  rentalId      String       @unique @map("rental_id")
+  userId        String       @map("user_id")
+  returnDate    DateTime     @default(now()) @map("return_date")
+  lateDays      Int          @default(0) @map("late_days")
+  lateFee       Float        @default(0) @map("late_fee")
+  damageFee     Float        @default(0) @map("damage_fee")
+  depositRefund Float        @default(0) @map("deposit_refund")
+  finalTotal    Float        @default(0) @map("final_total")
+  notes         String?
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  rental        Rental       @relation(fields: [rentalId], references: [id])
+  user          User         @relation(fields: [userId], references: [id])
+  returnItems   ReturnItem[]
+  payments      Payment[]
+
+  @@map("return_transactions")
+}
+
+model ReturnItem {
+  id                  String            @id @default(uuid())
+  returnTransactionId String            @map("return_transaction_id")
+  cylinderId          String            @map("cylinder_id")
+  conditionOnReturn   String            @default("Bagus") @map("condition_on_return")
+  statusAfterReturn   String            @default("EMPTY") @map("status_after_return") // EMPTY, SERVICE, LOST
+
+  returnTransaction   ReturnTransaction @relation(fields: [returnTransactionId], references: [id], onDelete: Cascade)
+  cylinder            Cylinder          @relation(fields: [cylinderId], references: [id])
+
+  @@map("return_items")
+}
+
+model RefillTransaction {
+  id             String    @id @default(uuid())
+  branchId       String    @map("branch_id")
+  cylinderId     String    @map("cylinder_id")
+  customerId     String?   @map("customer_id")
+  userId         String    @map("user_id")
+  refillDate     DateTime  @default(now()) @map("refill_date")
+  pressureBefore Float     @default(0) @map("pressure_before") // bar
+  pressureAfter  Float     @default(150) @map("pressure_after") // bar
+  refillPrice    Float     @map("refill_price")
+  operatorName   String    @map("operator_name")
+  notes          String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  branch         Branch    @relation(fields: [branchId], references: [id])
+  cylinder       Cylinder  @relation(fields: [cylinderId], references: [id])
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  user           User      @relation(fields: [userId], references: [id])
+  payments       Payment[]
+
+  @@index([refillDate])
+  @@map("refill_transactions")
+}
+
+model DeliveryOrder {
+  id              String    @id @default(uuid())
+  rentalId        String    @map("rental_id")
+  courierId       String?   @map("courier_id")
+  orderType       String    @default("DELIVERY") @map("order_type") // DELIVERY, PICKUP
+  address         String
+  latitude        Float?
+  longitude       Float?
+  scheduledAt     DateTime  @map("scheduled_at")
+  completedAt     DateTime? @map("completed_at")
+  status          String    @default("PENDING") // PENDING, SCHEDULED, ON_THE_WAY, COMPLETED, CANCELLED
+  proofImage      String?   @map("proof_image")
+  signatureImage  String?   @map("signature_image")
+  notes           String?
+
+  rental          Rental    @relation(fields: [rentalId], references: [id])
+  courier         User?     @relation("CourierDeliveries", fields: [courierId], references: [id])
+
+  @@map("delivery_orders")
+}
+
+model Payment {
+  id                  String             @id @default(uuid())
+  branchId            String             @map("branch_id")
+  rentalId            String?            @map("rental_id")
+  refillTransactionId String?            @map("refill_transaction_id")
+  returnTransactionId String?            @map("return_transaction_id")
+  paymentDate         DateTime           @default(now()) @map("payment_date")
+  method              String             @map("method") // CASH, BANK_TRANSFER, QRIS, TEMPO
+  amount              Float
+  referenceNumber     String?            @map("reference_number")
+  notes               String?
+
+  branch              Branch             @relation(fields: [branchId], references: [id])
+  rental              Rental?            @relation(fields: [rentalId], references: [id])
+  refillTransaction   RefillTransaction? @relation(fields: [refillTransactionId], references: [id])
+  returnTransaction   ReturnTransaction? @relation(fields: [returnTransactionId], references: [id])
+
+  @@index([paymentDate])
+  @@map("payments")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
+  action    String
+  tableName String   @map("table_name")
+  recordId  String   @map("record_id")
+  oldValue  String?  @map("old_value")
+  newValue  String?  @map("new_value")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
+
+model CylinderPurchase {
+  id            String   @id @default(uuid())
+  branchId      String   @map("branch_id")
+  purchaseNumber String  @unique @map("purchase_number")
+  supplierName  String   @map("supplier_name")
+  cylinderSize  String   @map("cylinder_size")
+  cylinderType  String   @map("cylinder_type")
+  qty           Int
+  unitPrice     Float    @map("unit_price")
+  totalPrice    Float    @map("total_price")
+  purchaseDate  DateTime @default(now()) @map("purchase_date")
+  notes         String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  branch        Branch   @relation(fields: [branchId], references: [id])
+
+  @@map("cylinder_purchases")
+}
+
+model CylinderSale {
+  id            String             @id @default(uuid())
+  branchId      String             @map("branch_id")
+  customerId    String             @map("customer_id")
+  userId        String             @map("user_id")
+  invoiceNumber String             @unique @map("invoice_number")
+  subtotal      Float
+  discount      Float              @default(0)
+  totalAmount   Float              @map("total_amount")
+  paidAmount    Float              @default(0) @map("paid_amount")
+  paymentMethod String             @default("CASH") @map("payment_method")
+  fulfillmentMethod String             @default("DIKIRIM") @map("fulfillment_method") // DIKIRIM, DIAMBIL_SENDIRI
+  notes             String?
+
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  branch        Branch             @relation(fields: [branchId], references: [id])
+  customer      Customer           @relation(fields: [customerId], references: [id])
+  user          User               @relation(fields: [userId], references: [id])
+  items           CylinderSaleItem[]
+  saleAccessories SaleAccessory[]
+
+  @@map("cylinder_sales")
+
+}
+
+model CylinderSaleItem {
+  id             String       @id @default(uuid())
+  cylinderSaleId String       @map("cylinder_sale_id")
+  cylinderId     String       @map("cylinder_id")
+  salePrice      Float        @map("sale_price")
+  qty            Int          @default(1)
+
+  cylinderSale   CylinderSale @relation(fields: [cylinderSaleId], references: [id], onDelete: Cascade)
+  cylinder       Cylinder     @relation(fields: [cylinderId], references: [id])
+
+  @@map("cylinder_sale_items")
+}
+
+model Accessory {
+  id           String            @id @default(uuid())
+  branchId     String            @map("branch_id")
+  name         String
+  code         String            @unique
+  category     String            @default("alat_pendamping") // regulator, troli, selang, masker, oximeter
+  stock        Int               @default(10)
+  salePrice    Float             @default(0) @map("sale_price")
+  rentalPrice  Float             @default(0) @map("rental_price")
+  isRentable   Boolean           @default(true) @map("is_rentable")
+  isActive     Boolean           @default(true) @map("is_active")
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  branch       Branch            @relation(fields: [branchId], references: [id])
+  rentalItems  RentalAccessory[]
+  saleItems    SaleAccessory[]
+
+  @@map("accessories")
+}
+
+model RentalAccessory {
+  id          String    @id @default(uuid())
+  rentalId    String    @map("rental_id")
+  accessoryId String    @map("accessory_id")
+  price       Float
+  qty         Int       @default(1)
+  isRented    Boolean   @default(true) @map("is_rented") // true = rented, false = bought
+
+  rental      Rental    @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  accessory   Accessory @relation(fields: [accessoryId], references: [id])
+
+  @@map("rental_accessories")
+}
+
+model SaleAccessory {
+  id             String       @id @default(uuid())
+  cylinderSaleId String       @map("cylinder_sale_id")
+  accessoryId    String       @map("accessory_id")
+  price          Float
+  qty            Int          @default(1)
+
+  cylinderSale   CylinderSale @relation(fields: [cylinderSaleId], references: [id], onDelete: Cascade)
+  accessory      Accessory    @relation(fields: [accessoryId], references: [id])
+
+  @@map("sale_accessories")
+}
+
+

@@ -1,0 +1,19 @@
+{
+  "name": "oxyrent-pro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplikasi Full-Stack Penyewaan Tabung Oksigen & Isi Ulang Oksigen Medis - OxyRent Pro",
+  "scripts": {
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "build": "cd server && npm run build && cd ../client && npm run build",
+    "prisma:generate": "cd server && npx prisma generate",
+    "prisma:migrate": "cd server && npx prisma migrate dev",
+    "prisma:seed": "cd server && npx prisma db seed",
+    "setup": "cd server && npm install && npx prisma generate && npx prisma db push && npx prisma db seed && cd ../client && npm install"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
